@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>バス通知アプリ</title>
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --surface: #ffffff;
+    --surface2: #f1efe8;
+    --border: #d3d1c7;
+    --border-em: #b4b2a9;
+    --text: #2c2c2a;
+    --text-muted: #5F5E5A;
+    --text-dim: #888780;
+    --green: #1D9E75;
+    --green-light: #E1F5EE;
+    --green-dark: #0F6E56;
+    --green-mid: #5DCAA5;
+    --amber: #BA7517;
+    --amber-light: #FAEEDA;
+    --red: #A32D2D;
+    --red-light: #FCEBEB;
+    --header-bg: #1a1a18;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Noto Sans JP', 'Meiryo', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ヘッダー */
+  .header {
+    background: var(--header-bg);
+    padding: 14px 16px 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .header-title { color: #f5f3ee; font-size: 16px; font-weight: 500; letter-spacing: 0.06em; }
+  .bus-icon {
+    width: 28px; height: 28px;
+    background: var(--green);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .time-display {
+    margin-left: auto;
+    color: var(--green-mid);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em;
+  }
+  .tab-row {
+    display: flex;
+    gap: 0;
+  }
+  .tab {
+    padding: 8px 16px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    letter-spacing: 0.1em;
+    transition: color 0.2s, border-color 0.2s;
+    white-space: nowrap;
+  }
+  .tab.active { color: #f5f3ee; border-bottom-color: var(--green-mid); }
+  .tab:hover:not(.active) { color: #aaa; }
+
+  /* コンテンツ */
+  .content { padding: 12px 14px 80px; max-width: 560px; margin: 0 auto; }
+
+  /* カード */
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .card-title {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  /* フォーム */
+  select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 7px;
+    font-size: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23888780' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+  }
+  select:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+
+  /* 曜日ボタン */
+  .weekday-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .day-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 0.5px solid var(--border);
+    background: var(--surface);
+    font-size: 12px; font-weight: 500;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .day-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
+  .day-btn:hover:not(.active) { border-color: var(--green); color: var(--green); }
+
+  /* バスリスト（午前） */
+  .trip-list { display: flex; flex-direction: column; gap: 6px; }
+  .trip-row {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    cursor: pointer;
+    gap: 10px;
+    transition: all 0.12s;
+  }
+  .trip-row:hover { border-color: var(--green); background: var(--green-light); }
+  .trip-row.selected { border-color: var(--green); background: var(--green-light); }
+  .trip-check {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-em);
+    flex-shrink: 0;
+    transition: all 0.12s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .trip-row.selected .trip-check {
+    background: var(--green); border-color: var(--green);
+  }
+  .trip-row.selected .trip-check::after {
+    content: '';
+    display: block;
+    width: 4px; height: 8px;
+    border-right: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(45deg) translate(-0.5px, -1px);
+  }
+  .trip-info { flex: 1; }
+  .trip-depart { font-size: 18px; font-weight: 500; letter-spacing: 0.04em; }
+  .trip-meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .trip-id-badge {
+    font-size: 10px; font-weight: 500;
+    background: var(--surface2); color: var(--text-dim);
+    padding: 2px 6px; border-radius: 4px;
+    letter-spacing: 0.06em;
+  }
+  .trip-arrive { font-size: 12px; color: var(--text-muted); text-align: right; }
+  .trip-arrive small { display: block; font-size: 10px; color: var(--text-dim); }
+
+  /* 午後グリッド */
+  .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+  .pm-card {
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--surface);
+    cursor: pointer;
+    transition: all 0.12s;
+    position: relative;
+  }
+  .pm-card:hover { border-color: var(--green); }
+  .pm-card.selected { border-color: var(--green); background: var(--green-light); }
+  .pm-card-id { font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; margin-bottom: 4px; }
+  .pm-card-time { font-size: 20px; font-weight: 500; }
+  .pm-notif-badge {
+    font-size: 10px; color: var(--green-dark); font-weight: 500;
+    margin-top: 4px;
+    display: none;
+  }
+  .pm-card.selected .pm-notif-badge { display: block; }
+
+  /* ステータスバー */
+  .status {
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    display: flex; align-items: flex-start; gap: 8px;
+    margin-top: 8px;
+  }
+  .status.info { background: var(--surface2); border: 0.5px solid var(--border); color: var(--text-muted); }
+  .status.ok { background: var(--green-light); border: 0.5px solid var(--green); color: var(--green-dark); }
+  .status.warn { background: var(--amber-light); border: 0.5px solid var(--amber); color: var(--amber); }
+  .status.err { background: var(--red-light); border: 0.5px solid var(--red); color: var(--red); }
+
+  /* ボタン */
+  .btn {
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 13px; font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    font-family: inherit;
+    letter-spacing: 0.04em;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--green); color: #fff; border: none; }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-ghost { background: transparent; color: var(--text-muted); border: 0.5px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--border-em); }
+  .btn-danger { background: transparent; color: var(--red); border: 0.5px solid var(--red); }
+  .btn-sm { padding: 7px 14px; font-size: 12px; }
+
+  /* 通知一覧 */
+  .notif-item {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  .notif-item.active { border-color: var(--green); }
+  .notif-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-em); flex-shrink: 0; }
+  .notif-dot.active { background: var(--green); }
+  .notif-body { flex: 1; }
+  .notif-label { font-size: 13px; font-weight: 500; }
+  .notif-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .notif-time { font-size: 17px; font-weight: 500; color: var(--text); text-align: right; }
+  .notif-del {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 0.5px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s;
+    flex-shrink: 0;
+  }
+  .notif-del:hover { border-color: var(--red); color: var(--red); background: var(--red-light); }
+
+  /* ユーティリティ */
+  .flex-between { display: flex; align-items: center; justify-content: space-between; }
+  .flex-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .section-head { margin: 14px 0 6px; }
+  .section-head .label {
+    font-size: 10px; font-weight: 500; letter-spacing: 0.14em;
+    color: var(--text-dim); text-transform: uppercase;
+  }
+  .section-head .count { font-size: 11px; color: var(--text-dim); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .mt8 { margin-top: 8px; }
+  .hidden { display: none !important; }
+  .empty { text-align: center; padding: 32px 0; color: var(--text-dim); font-size: 13px; }
+
+  /* 次のバス */
+  .next-bus-card {
+    background: var(--header-bg);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    color: #f5f3ee;
+  }
+  .next-bus-label { font-size: 10px; letter-spacing: 0.14em; color: var(--text-dim); margin-bottom: 4px; }
+  .next-bus-time { font-size: 28px; font-weight: 500; letter-spacing: 0.04em; color: #fff; }
+  .next-bus-sub { font-size: 12px; color: var(--green-mid); margin-top: 2px; }
+  .next-bus-countdown { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+
+  /* スクロールバー */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="bus-icon">🚌</div>
+    <span class="header-title">バス通知</span>
+    <span class="time-display" id="clockDisplay">--:--:--</span>
+  </div>
+  <div class="tab-row">
+    <div class="tab active" onclick="switchTab('am')">午前・乗車</div>
+    <div class="tab" onclick="switchTab('pm')">午後・帰宅</div>
+    <div class="tab" onclick="switchTab('list')">通知一覧</div>
+  </div>
+</div>
+
+<div class="content">
+
+  <!-- 通知権限ウォーニング -->
+  <div id="permWarn" class="status warn hidden" style="margin-bottom:8px;">
+    ⚠ 通知が許可されていません。ブラウザの設定から通知を許可してください。
+  </div>
+
+  <!-- ===== 午前パネル ===== -->
+  <div id="panel-am" class="panel active">
+
+    <div id="amNextCard" class="next-bus-card hidden">
+      <div class="next-bus-label">次の通知バス</div>
+      <div class="next-bus-time" id="amNextTime">--:--</div>
+      <div class="next-bus-sub" id="amNextSub"></div>
+      <div class="next-bus-countdown" id="amNextCountdown"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">出発バス停</div>
+      <select id="amStop" onchange="renderAmTrips()">
+        <option value="">選択してください</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <div class="card-title">通知する曜日（平日選択推奨）</div>
+      <div class="weekday-row" id="dayBtns"></div>
+    </div>
+
+    <div id="amTripSection" class="hidden">
+      <div class="section-head flex-between">
+        <span class="label">通知するバスを選択</span>
+        <span class="count" id="amSelCount"></span>
+      </div>
+      <div class="trip-list" id="amTripList"></div>
+    </div>
+
+    <div class="flex-end">
+      <button class="btn btn-ghost btn-sm" onclick="clearAmSelections()">選択解除</button>
+      <button class="btn btn-primary" onclick="saveAmNotifications()">通知を設定</button>
+    </div>
+    <div id="amStatus" class="status hidden"></div>
+  </div>
+
+  <!-- ===== 午後パネル ===== -->
+  <div id="panel-pm" class="panel">
+
+    <div id="pmNextCard" class="next-bus-card hidden">
+      <div class="next-bus-label">次の通知バス（弊社出発）</div>
+      <div class="next-bus-time" id="pmNextTime">--:--</div>
+      <div class="next-bus-sub" id="pmNextSub"></div>
+      <div class="next-bus-countdown" id="pmNextCountdown"></div>
+    </div>
+
+    <div class="status info">
+      ℹ 各便の弊社（stop_d）出発時刻の2分前に通知します
+    </div>
+
+    <div class="section-head mt8">
+      <span class="label">通知したい便を選ぶ</span>
+    </div>
+    <div class="pm-grid" id="pmGrid"></div>
+
+    <div class="flex-end">
+      <button class="btn btn-ghost btn-sm" onclick="clearPmSelections()">全解除</button>
+      <button class="btn btn-primary" onclick="savePmNotifications()">通知を設定</button>
+    </div>
+    <div id="pmStatus" class="status hidden"></div>
+  </div>
+
+  <!-- ===== 通知一覧パネル ===== -->
+  <div id="panel-list" class="panel">
+    <div id="notifListContainer"></div>
+    <div class="flex-end">
+      <button class="btn btn-danger btn-sm" onclick="clearAllNotifications()">すべて解除</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===== データ =====
+const DATA = {
+  "stops":[
+    {"id":"stop_a","name":"きゃりあ"},
+    {"id":"stop_b","name":"NS"},
+    {"id":"stop_c","name":"野田"},
+    {"id":"stop_d","name":"若草"},
+    {"id":"stop_e","name":"弊社"}
+  ],
+  "trips":[
+    {"id":"M-01","period":"morning","times":{"stop_a":"06:40","stop_c":"06:42","stop_d":"06:43","stop_e":"06:57"}},
+    {"id":"M-02","period":"morning","times":{"stop_a":"06:45","stop_c":"06:47","stop_d":"06:48","stop_e":"07:02"}},
+    {"id":"M-03","period":"morning","times":{"stop_b":"06:50","stop_d":"06:51","stop_e":"07:04"}},
+    {"id":"M-04","period":"morning","times":{"stop_a":"07:00","stop_c":"07:02","stop_d":"07:03","stop_e":"07:17"}},
+    {"id":"M-05","period":"morning","times":{"stop_a":"07:05","stop_c":"07:07","stop_d":"07:08","stop_e":"07:22"}},
+    {"id":"M-06","period":"morning","times":{"stop_b":"07:10","stop_d":"07:11","stop_e":"07:24"}},
+    {"id":"M-07","period":"morning","times":{"stop_a":"07:10","stop_e":"07:27"}},
+    {"id":"M-08","period":"morning","times":{"stop_b":"07:20","stop_d":"07:21","stop_e":"07:34"}},
+    {"id":"M-09","period":"morning","times":{"stop_a":"07:20","stop_e":"07:37"}},
+    {"id":"M-10","period":"morning","times":{"stop_a":"07:25","stop_c":"07:27","stop_d":"07:28","stop_e":"07:42"}},
+    {"id":"M-11","period":"morning","times":{"stop_b":"07:30","stop_d":"07:31","stop_e":"07:44"}},
+    {"id":"M-12","period":"morning","times":{"stop_d":"07:40","stop_e":"07:53"}},
+    {"id":"M-13","period":"morning","times":{"stop_b":"07:40","stop_d":"07:41","stop_e":"07:54"}},
+    {"id":"M-14","period":"morning","times":{"stop_a":"07:40","stop_e":"07:57"}},
+    {"id":"M-15","period":"morning","times":{"stop_b":"07:45","stop_d":"07:46","stop_e":"07:59"}},
+    {"id":"M-16","period":"morning","times":{"stop_a":"07:45","stop_e":"08:02"}},
+    {"id":"M-17","period":"morning","times":{"stop_a":"07:50","stop_c":"07:52","stop_d":"07:53","stop_e":"08:07"}},
+    {"id":"M-18","period":"morning","times":{"stop_b":"07:55","stop_d":"07:56","stop_e":"08:09"}},
+    {"id":"M-19","period":"morning","times":{"stop_a":"07:55","stop_c":"07:57","stop_d":"07:58","stop_e":"08:12"}},
+    {"id":"M-20","period":"morning","times":{"stop_a":"08:00","stop_c":"08:02","stop_d":"08:03","stop_e":"08:17"}},
+    {"id":"M-21","period":"morning","times":{"stop_d":"08:05","stop_e":"08:18"}},
+    {"id":"M-22","period":"morning","times":{"stop_a":"08:05","stop_c":"08:07","stop_d":"08:08","stop_e":"08:22"}},
+    {"id":"M-23","period":"morning","times":{"stop_a":"08:10","stop_c":"08:12","stop_d":"08:13","stop_e":"08:27"}},
+    {"id":"A-1722","period":"afternoon","times":{"stop_d":"17:22","stop_c":"17:32","stop_b":"17:34","stop_a":"17:39"}},
+    {"id":"A-1727","period":"afternoon","times":{"stop_d":"17:27","stop_c":"17:37","stop_b":"17:39","stop_a":"17:44"}},
+    {"id":"A-1737","period":"afternoon","times":{"stop_d":"17:37","stop_c":"17:47","stop_b":"17:49","stop_a":"17:54"}},
+    {"id":"A-1747","period":"afternoon","times":{"stop_d":"17:47","stop_c":"17:57","stop_b":"17:59","stop_a":"18:04"}},
+    {"id":"A-1755","period":"afternoon","times":{"stop_d":"17:55","stop_c":"18:05","stop_b":"18:07","stop_a":"18:12"}},
+    {"id":"A-1800","period":"afternoon","times":{"stop_d":"18:00","stop_c":"18:10","stop_b":"18:12","stop_a":"18:17"}},
+    {"id":"A-1810","period":"afternoon","times":{"stop_d":"18:10","stop_c":"18:20","stop_b":"18:22","stop_a":"18:27"}},
+    {"id":"A-1820","period":"afternoon","times":{"stop_d":"18:20","stop_c":"18:30","stop_b":"18:32","stop_a":"18:37"}},
+    {"id":"A-1830","period":"afternoon","times":{"stop_d":"18:30","stop_c":"18:40","stop_b":"18:42","stop_a":"18:47"}},
+    {"id":"A-1840","period":"afternoon","times":{"stop_d":"18:40","stop_c":"18:50","stop_b":"18:52","stop_a":"18:57"}},
+    {"id":"A-1850","period":"afternoon","times":{"stop_d":"18:50","stop_c":"19:00","stop_b":"19:02","stop_a":"19:05"}},
+    {"id":"A-1900","period":"afternoon","times":{"stop_d":"19:00","stop_c":"19:10","stop_b":"19:12","stop_a":"19:17"}},
+    {"id":"A-1910","period":"afternoon","times":{"stop_d":"19:10","stop_c":"19:20","stop_b":"19:22","stop_a":"19:27"}},
+    {"id":"A-1920","period":"afternoon","times":{"stop_d":"19:20","stop_c":"19:30","stop_b":"19:32","stop_a":"19:37"}},
+    {"id":"A-1930","period":"afternoon","times":{"stop_d":"19:30","stop_c":"19:40","stop_b":"19:42","stop_a":"19:47"}},
+    {"id":"A-1940","period":"afternoon","times":{"stop_d":"19:40","stop_c":"19:50","stop_b":"19:52","stop_a":"19:57"}},
+    {"id":"A-1950","period":"afternoon","times":{"stop_d":"19:50","stop_c":"20:00","stop_b":"20:02","stop_a":"20:07"}},
+    {"id":"A-2000","period":"afternoon","times":{"stop_d":"20:00","stop_c":"20:10","stop_b":"20:12","stop_a":"20:17"}},
+    {"id":"A-2005","period":"afternoon","times":{"stop_d":"20:05","stop_c":"20:15","stop_b":"20:17","stop_a":"20:22"}},
+    {"id":"A-2015","period":"afternoon","times":{"stop_d":"20:15","stop_c":"20:25","stop_b":"20:27","stop_a":"20:32"}},
+    {"id":"A-2025","period":"afternoon","times":{"stop_d":"20:25","stop_c":"20:35","stop_b":"20:37","stop_a":"20:42"}},
+    {"id":"A-2035","period":"afternoon","times":{"stop_d":"20:35","stop_c":"20:45","stop_b":"20:47","stop_a":"20:52"}}
+  ]
+};
+
+const DAYS = ['日','月','火','水','木','金','土'];
+const WEEKDAYS = [1,2,3,4,5]; // 月〜金
+
+// ===== 状態 =====
+let currentTab = 'am';
+let selectedDays = new Set(WEEKDAYS);    // 午前用選択曜日
+let amSelectedTrips = new Set();         // 午前選択便
+let pmSelectedTrips = new Set();         // 午後選択便
+let scheduledTimers = [];                // setTimeoutのID管理
+let notifications = [];                  // 設定済み通知リスト（永続化用）
+
+// ===== localStorage =====
+function saveState() {
+  localStorage.setItem('bus_am_trips', JSON.stringify([...amSelectedTrips]));
+  localStorage.setItem('bus_pm_trips', JSON.stringify([...pmSelectedTrips]));
+  localStorage.setItem('bus_days', JSON.stringify([...selectedDays]));
+  localStorage.setItem('bus_am_stop', document.getElementById('amStop').value);
+  localStorage.setItem('bus_notifications', JSON.stringify(notifications));
+}
+function loadState() {
+  try {
+    const d = localStorage.getItem('bus_days');
+    if (d) selectedDays = new Set(JSON.parse(d));
+    const at = localStorage.getItem('bus_am_trips');
+    if (at) amSelectedTrips = new Set(JSON.parse(at));
+    const pt = localStorage.getItem('bus_pm_trips');
+    if (pt) pmSelectedTrips = new Set(JSON.parse(pt));
+    const n = localStorage.getItem('bus_notifications');
+    if (n) notifications = JSON.parse(n);
+  } catch(e) {}
+}
+
+// ===== 初期化 =====
+function init() {
+  loadState();
+  buildStopSelect();
+  buildDayButtons();
+  buildPmGrid();
+  const savedStop = localStorage.getItem('bus_am_stop');
+  if (savedStop) {
+    document.getElementById('amStop').value = savedStop;
+    renderAmTrips();
+  }
+  requestNotificationPermission();
+  startClock();
+  scheduleAllNotifications();
+  renderNotifList();
+}
+
+// ===== 時計 =====
+function startClock() {
+  function tick() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2,'0');
+    const m = String(now.getMinutes()).padStart(2,'0');
+    const s = String(now.getSeconds()).padStart(2,'0');
+    document.getElementById('clockDisplay').textContent = `${h}:${m}:${s}`;
+    updateNextBusDisplay();
+  }
+  tick();
+  setInterval(tick, 1000);
+}
+
+// ===== バス停セレクト =====
+function buildStopSelect() {
+  const sel = document.getElementById('amStop');
+  DATA.stops.forEach(s => {
+    if (s.id === 'stop_e') return; // 弊社は目的地なので除外
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.name;
+    sel.appendChild(opt);
+  });
+}
+
+// ===== 曜日ボタン =====
+function buildDayButtons() {
+  const container = document.getElementById('dayBtns');
+  container.innerHTML = '';
+  DAYS.forEach((name, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'day-btn' + (selectedDays.has(idx) ? ' active' : '');
+    btn.textContent = name;
+    btn.onclick = () => {
+      if (selectedDays.has(idx)) selectedDays.delete(idx);
+      else selectedDays.add(idx);
+      btn.classList.toggle('active');
+      saveState();
+    };
+    container.appendChild(btn);
+  });
+}
+
+// ===== 午前バスリスト =====
+function renderAmTrips() {
+  const stopId = document.getElementById('amStop').value;
+  const section = document.getElementById('amTripSection');
+  const list = document.getElementById('amTripList');
+  if (!stopId) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+
+  const trips = DATA.trips.filter(t => t.period === 'morning' && t.times[stopId]);
+  list.innerHTML = '';
+
+  trips.forEach(trip => {
+    const departTime = trip.times[stopId];
+    const arriveTime = trip.times['stop_e'] || '';
+    const row = document.createElement('div');
+    row.className = 'trip-row' + (amSelectedTrips.has(trip.id) ? ' selected' : '');
+    row.innerHTML = `
+      <div class="trip-check"></div>
+      <div class="trip-info">
+        <div class="trip-depart">${departTime}</div>
+        <div class="trip-meta"><span class="trip-id-badge">${trip.id}</span></div>
+      </div>
+      <div class="trip-arrive">
+        ${arriveTime ? `<div>${arriveTime}</div><small>弊社着</small>` : ''}
+      </div>
+    `;
+    row.onclick = () => {
+      if (amSelectedTrips.has(trip.id)) amSelectedTrips.delete(trip.id);
+      else amSelectedTrips.add(trip.id);
+      row.classList.toggle('selected');
+      updateAmSelCount();
+      saveState();
+    };
+    list.appendChild(row);
+  });
+  updateAmSelCount();
+  saveState();
+}
+
+function updateAmSelCount() {
+  const el = document.getElementById('amSelCount');
+  el.textContent = amSelectedTrips.size > 0 ? `${amSelectedTrips.size}件選択中` : '';
+}
+
+function clearAmSelections() {
+  amSelectedTrips.clear();
+  document.querySelectorAll('#amTripList .trip-row').forEach(r => r.classList.remove('selected'));
+  updateAmSelCount();
+  saveState();
+}
+
+// ===== 午後グリッド =====
+function buildPmGrid() {
+  const grid = document.getElementById('pmGrid');
+  grid.innerHTML = '';
+  const pmTrips = DATA.trips.filter(t => t.period === 'afternoon');
+  pmTrips.forEach(trip => {
+    const departTime = trip.times['stop_d']; // 弊社（若草）出発
+    const notifTime = subtractMinutes(departTime, 2);
+    const card = document.createElement('div');
+    card.className = 'pm-card' + (pmSelectedTrips.has(trip.id) ? ' selected' : '');
+    card.id = 'pm-card-' + trip.id;
+    card.innerHTML = `
+      <div class="pm-card-id">${trip.id}</div>
+      <div class="pm-card-time">${departTime}</div>
+      <div class="pm-notif-badge">🔔 ${notifTime} 通知</div>
+    `;
+    card.onclick = () => {
+      if (pmSelectedTrips.has(trip.id)) pmSelectedTrips.delete(trip.id);
+      else pmSelectedTrips.add(trip.id);
+      card.classList.toggle('selected');
+      saveState();
+    };
+    grid.appendChild(card);
+  });
+}
+
+function clearPmSelections() {
+  pmSelectedTrips.clear();
+  document.querySelectorAll('.pm-card').forEach(c => c.classList.remove('selected'));
+  saveState();
+}
+
+// ===== 通知設定（午前） =====
+function saveAmNotifications() {
+  const stopId = document.getElementById('amStop').value;
+  if (!stopId) { showStatus('amStatus', 'warn', '出発バス停を選択してください'); return; }
+  if (amSelectedTrips.size === 0) { showStatus('amStatus', 'warn', 'バスを1つ以上選択してください'); return; }
+  if (selectedDays.size === 0) { showStatus('amStatus', 'warn', '通知する曜日を選択してください'); return; }
+
+  // 既存の午前通知を削除
+  notifications = notifications.filter(n => n.period !== 'morning');
+
+  const stopName = DATA.stops.find(s => s.id === stopId)?.name || stopId;
+  amSelectedTrips.forEach(tripId => {
+    const trip = DATA.trips.find(t => t.id === tripId);
+    if (!trip) return;
+    const time = trip.times[stopId];
+    notifications.push({
+      id: tripId,
+      period: 'morning',
+      stopId,
+      stopName,
+      time,
+      tripId,
+      days: [...selectedDays],
+      label: `${stopName} ${time} 発`,
+      detail: `${trip.id} ／ 弊社着 ${trip.times['stop_e'] || '?'}`,
+      notifyTime: time
+    });
+  });
+
+  saveState();
+  scheduleAllNotifications();
+  renderNotifList();
+  showStatus('amStatus', 'ok', `✓ ${amSelectedTrips.size}件の通知を設定しました（${[...selectedDays].map(d=>DAYS[d]).join('・')}曜日）`);
+}
+
+// ===== 通知設定（午後） =====
+function savePmNotifications() {
+  if (pmSelectedTrips.size === 0) { showStatus('pmStatus', 'warn', 'バスを1つ以上選択してください'); return; }
+
+  // 既存の午後通知を削除
+  notifications = notifications.filter(n => n.period !== 'afternoon');
+
+  pmSelectedTrips.forEach(tripId => {
+    const trip = DATA.trips.find(t => t.id === tripId);
+    if (!trip) return;
+    const departTime = trip.times['stop_d'];
+    const notifyTime = subtractMinutes(departTime, 2);
+    notifications.push({
+      id: tripId,
+      period: 'afternoon',
+      tripId,
+      time: departTime,
+      notifyTime,
+      days: [0,1,2,3,4,5,6], // 毎日
+      label: `若草 ${departTime} 発`,
+      detail: `${trip.id} ／ 通知 ${notifyTime}（2分前）`
+    });
+  });
+
+  saveState();
+  scheduleAllNotifications();
+  renderNotifList();
+  showStatus('pmStatus', 'ok', `✓ ${pmSelectedTrips.size}件の通知を設定しました`);
+}
+
+// ===== 通知スケジューリング =====
+function scheduleAllNotifications() {
+  // 既存タイマー全クリア
+  scheduledTimers.forEach(id => clearTimeout(id));
+  scheduledTimers = [];
+
+  notifications.forEach(n => scheduleNotification(n));
+  updateNextBusDisplay();
+}
+
+function scheduleNotification(n) {
+  const now = new Date();
+  const today = now.getDay();
+
+  // 今日含め次の7日間でスケジュール
+  for (let offset = 0; offset < 7; offset++) {
+    const targetDay = (today + offset) % 7;
+    if (!n.days.includes(targetDay)) continue;
+
+    const [hh, mm] = n.notifyTime.split(':').map(Number);
+    const target = new Date(now);
+    target.setDate(target.getDate() + offset);
+    target.setHours(hh, mm, 0, 0);
+
+    const diff = target.getTime() - now.getTime();
+    if (diff <= 0) continue; // 過去はスキップ
+
+    const timerId = setTimeout(() => {
+      fireNotification(n);
+      // 週1回繰り返しなのでまた設定
+      setTimeout(() => scheduleNotification(n), 1000);
+    }, diff);
+    scheduledTimers.push(timerId);
+    break; // 次回1件だけ設定
+  }
+}
+
+function fireNotification(n) {
+  if (Notification.permission !== 'granted') return;
+  const title = n.period === 'morning'
+    ? `🚌 バスまもなく出発 — ${n.label}`
+    : `🚌 帰宅バス2分前 — ${n.label}`;
+  new Notification(title, {
+    body: n.detail,
+    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text y="28" font-size="28">🚌</text></svg>'
+  });
+}
+
+// ===== 通知権限 =====
+function requestNotificationPermission() {
+  if (!('Notification' in window)) {
+    document.getElementById('permWarn').textContent = '⚠ このブラウザは通知に対応していません';
+    document.getElementById('permWarn').classList.remove('hidden');
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    document.getElementById('permWarn').classList.remove('hidden');
+  } else if (Notification.permission === 'default') {
+    Notification.requestPermission().then(p => {
+      if (p === 'denied') document.getElementById('permWarn').classList.remove('hidden');
+    });
+  }
+}
+
+// ===== 通知一覧 =====
+function renderNotifList() {
+  const container = document.getElementById('notifListContainer');
+  if (notifications.length === 0) {
+    container.innerHTML = '<div class="empty">設定済みの通知はありません</div>';
+    return;
+  }
+  container.innerHTML = '';
+  notifications.sort((a,b) => a.notifyTime.localeCompare(b.notifyTime)).forEach(n => {
+    const isActive = isUpcoming(n);
+    const div = document.createElement('div');
+    div.className = 'notif-item' + (isActive ? ' active' : '');
+    div.innerHTML = `
+      <div class="notif-dot${isActive ? ' active' : ''}"></div>
+      <div class="notif-body">
+        <div class="notif-label">${n.label}</div>
+        <div class="notif-sub">${n.detail} ／ ${n.days.map(d=>DAYS[d]).join('・')}</div>
+      </div>
+      <div class="notif-time">${n.notifyTime}</div>
+      <button class="notif-del" title="削除" onclick="deleteNotif('${n.id}')">✕</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function isUpcoming(n) {
+  const now = new Date();
+  const today = now.getDay();
+  if (!n.days.includes(today)) return false;
+  const [hh, mm] = n.notifyTime.split(':').map(Number);
+  return now.getHours() < hh || (now.getHours() === hh && now.getMinutes() < mm);
+}
+
+function deleteNotif(id) {
+  notifications = notifications.filter(n => n.id !== id);
+  // 選択状態も解除
+  amSelectedTrips.delete(id);
+  pmSelectedTrips.delete(id);
+  saveState();
+  scheduleAllNotifications();
+  renderNotifList();
+  renderAmTrips();
+  buildPmGrid();
+}
+
+function clearAllNotifications() {
+  notifications = [];
+  amSelectedTrips.clear();
+  pmSelectedTrips.clear();
+  saveState();
+  scheduleAllNotifications();
+  renderNotifList();
+  renderAmTrips();
+  buildPmGrid();
+}
+
+// ===== 次のバス表示 =====
+function updateNextBusDisplay() {
+  updateNextBusAm();
+  updateNextBusPm();
+}
+
+function updateNextBusAm() {
+  const card = document.getElementById('amNextCard');
+  if (notifications.filter(n=>n.period==='morning').length === 0) { card.classList.add('hidden'); return; }
+
+  const now = new Date();
+  const todayDay = now.getDay();
+  let next = null;
+
+  notifications.filter(n => n.period === 'morning' && n.days.includes(todayDay)).forEach(n => {
+    const [hh, mm] = n.notifyTime.split(':').map(Number);
+    const target = new Date(now); target.setHours(hh, mm, 0, 0);
+    if (target > now) {
+      if (!next || target < next.target) next = { n, target };
+    }
+  });
+
+  if (!next) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  document.getElementById('amNextTime').textContent = next.n.notifyTime;
+  document.getElementById('amNextSub').textContent = next.n.label + ' ／ ' + next.n.tripId;
+  const diff = Math.floor((next.target - now) / 1000);
+  document.getElementById('amNextCountdown').textContent = `あと ${formatCountdown(diff)}`;
+}
+
+function updateNextBusPm() {
+  const card = document.getElementById('pmNextCard');
+  if (notifications.filter(n=>n.period==='afternoon').length === 0) { card.classList.add('hidden'); return; }
+
+  const now = new Date();
+  let next = null;
+
+  notifications.filter(n => n.period === 'afternoon' && n.days.includes(now.getDay())).forEach(n => {
+    const [hh, mm] = n.notifyTime.split(':').map(Number);
+    const target = new Date(now); target.setHours(hh, mm, 0, 0);
+    if (target > now) {
+      if (!next || target < next.target) next = { n, target };
+    }
+  });
+
+  if (!next) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  document.getElementById('pmNextTime').textContent = next.n.time;
+  document.getElementById('pmNextSub').textContent = next.n.tripId + ' ／ 通知 ' + next.n.notifyTime;
+  const diff = Math.floor((next.target - now) / 1000);
+  document.getElementById('pmNextCountdown').textContent = `通知まであと ${formatCountdown(diff)}`;
+}
+
+function formatCountdown(secs) {
+  if (secs < 60) return `${secs}秒`;
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  if (m < 60) return `${m}分${s}秒`;
+  const h = Math.floor(m / 60);
+  return `${h}時間${m % 60}分`;
+}
+
+// ===== ユーティリティ =====
+function subtractMinutes(timeStr, mins) {
+  const [h, m] = timeStr.split(':').map(Number);
+  const total = h * 60 + m - mins;
+  const rh = Math.floor(total / 60);
+  const rm = total % 60;
+  return `${String(rh).padStart(2,'0')}:${String(rm).padStart(2,'0')}`;
+}
+
+function showStatus(id, type, msg) {
+  const el = document.getElementById(id);
+  el.className = `status ${type}`;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4000);
+}
+
+// ===== タブ =====
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['am','pm','list'][i] === tab);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+  if (tab === 'list') renderNotifList();
+}
+
+// ===== 起動 =====
+init();
+</script>
+</body>
+</html>
